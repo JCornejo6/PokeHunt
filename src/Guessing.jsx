@@ -1,117 +1,148 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchRandomPokemon, formatPokemonName, isCorrectGuess } from './pokeApi.js';
 
-const MAX_GUESSES = 3;
+const MAX_GUESSES_PER_POKEMON = 3;
 
-function Guessing({onCorrectGuess}) {
+// Every value roundStatus can hold
+const ROUND_STATUS = {
+  GUESSING: "guessing",            // silhouette shown, player still has guesses left
+  WRONG_GUESS: "wrong",            // last guess was wrong, player still has guesses left
+  CORRECT_GUESS: "correct",        // player guessed it, answer revealed
+  OUT_OF_GUESSES: "outOfGuesses",  // player used every guess, answer revealed
+  SKIPPED: "skipped"               // player pressed Skip, answer revealed
+};
+
+function Guessing({ onCorrectGuess }) {
   const [roundNumber, setRoundNumber] = useState(0);
   const [currentPokemon, setCurrentPokemon] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
-  const [guessText, setGuessText] = useState("");
-  const [guessResult, setGuessResult] = useState(null); // null | "correct" | "wrong" | "outOfGuesses" | "skipped"
+  const [isLoadingPokemon, setIsLoadingPokemon] = useState(true);
+  const [pokemonLoadErrorMessage, setPokemonLoadErrorMessage] = useState(null);
+  const [guessInputText, setGuessInputText] = useState("");
+  const [roundStatus, setRoundStatus] = useState(ROUND_STATUS.GUESSING);
   const [wrongGuessCount, setWrongGuessCount] = useState(0);
   const guessInputRef = useRef(null);
 
-  // Load a new random pokemon every time the round number changes
-  useEffect(function () {
-    const abortController = new AbortController();
+  // Every time the round number changes, fetch a new random pokemon
+  useEffect(function loadRandomPokemonForRound() {
+    const pokemonRequestAbortController = new AbortController();
 
-    fetchRandomPokemon(abortController.signal)
-      .then(function (randomPokemon) {
+    fetchRandomPokemon(pokemonRequestAbortController.signal)
+      .then(function showLoadedPokemon(randomPokemon) {
         setCurrentPokemon(randomPokemon);
-        setIsLoading(false);
+        setIsLoadingPokemon(false);
       })
-      .catch(function (fetchError) {
+      .catch(function showPokemonLoadError(fetchError) {
+        // The request was cancelled on purpose because a newer round started
         if (fetchError.name === "AbortError") {
           return;
         }
-        setLoadError("Couldn't reach PokeAPI. Try again.");
-        setIsLoading(false);
+        setPokemonLoadErrorMessage("Couldn't reach PokeAPI. Try again.");
+        setIsLoadingPokemon(false);
       });
 
-    return function () {
-      abortController.abort();
+    // Runs when the round changes again before this request finishes
+    return function cancelPokemonRequest() {
+      pokemonRequestAbortController.abort();
     };
   }, [roundNumber]);
 
   // Put the cursor back in the textbox once the new pokemon is ready
-  useEffect(function () {
-    if (!isLoading && guessInputRef.current) {
+  useEffect(function focusGuessInputAfterLoading() {
+    if (!isLoadingPokemon && guessInputRef.current) {
       guessInputRef.current.focus();
     }
-  }, [isLoading]);
+  }, [isLoadingPokemon]);
 
-  const isRevealed =
-    guessResult === "correct" || guessResult === "outOfGuesses" || guessResult === "skipped";
-  const guessesLeft = MAX_GUESSES - wrongGuessCount;
+  const isAnswerRevealed =
+    roundStatus === ROUND_STATUS.CORRECT_GUESS ||
+    roundStatus === ROUND_STATUS.OUT_OF_GUESSES ||
+    roundStatus === ROUND_STATUS.SKIPPED;
+  const remainingGuessCount = MAX_GUESSES_PER_POKEMON - wrongGuessCount;
+  const areGuessControlsDisabled = isLoadingPokemon || pokemonLoadErrorMessage !== null;
 
-  // Clear the old round, then bump the round number so the effect loads a new pokemon
-  function startNextRound() {
-    setIsLoading(true);
-    setLoadError(null);
+  // Clear the old round, then bump the round number so the effect fetches a new pokemon
+  function clearRoundAndLoadNextPokemon() {
+    setIsLoadingPokemon(true);
+    setPokemonLoadErrorMessage(null);
     setCurrentPokemon(null);
-    setGuessText("");
-    setGuessResult(null);
+    setGuessInputText("");
+    setRoundStatus(ROUND_STATUS.GUESSING);
     setWrongGuessCount(0);
-    setRoundNumber(function (previousRoundNumber) {
+    setRoundNumber(function getNextRoundNumber(previousRoundNumber) {
       return previousRoundNumber + 1;
     });
   }
 
-  function submitGuess(submitEvent) {
-    submitEvent.preventDefault();
-
-    if (isRevealed) {
-      startNextRound();
-      return;
-    }
-
-    if (!currentPokemon || guessText.trim() === "") {
-      return;
-    }
-
-    if (isCorrectGuess(guessText, currentPokemon)) {
-      setGuessResult("correct");
-
-    //adding to pokedex
+  function revealCorrectGuessAndAddToPokedex() {
+    setRoundStatus(ROUND_STATUS.CORRECT_GUESS);
     onCorrectGuess(currentPokemon);
-    return;
-    }
+  }
 
-    const newWrongGuessCount = wrongGuessCount + 1;
-    setWrongGuessCount(newWrongGuessCount);
+  // Count the miss, and reveal the answer if that was the last guess
+  function recordWrongGuess() {
+    const updatedWrongGuessCount = wrongGuessCount + 1;
+    setWrongGuessCount(updatedWrongGuessCount);
 
-    if (newWrongGuessCount >= MAX_GUESSES) {
-      setGuessResult("outOfGuesses");
+    if (updatedWrongGuessCount >= MAX_GUESSES_PER_POKEMON) {
+      setRoundStatus(ROUND_STATUS.OUT_OF_GUESSES);
     } else {
-      setGuessResult("wrong");
+      setRoundStatus(ROUND_STATUS.WRONG_GUESS);
       // Highlight the wrong guess so typing the next one replaces it
       guessInputRef.current.select();
     }
   }
 
-  function skipPokemon() {
-    setGuessResult("skipped");
+  function checkPlayerGuess() {
+    if (!currentPokemon || guessInputText.trim() === "") {
+      return;
+    }
+
+    if (isCorrectGuess(guessInputText, currentPokemon)) {
+      revealCorrectGuessAndAddToPokedex();
+    } else {
+      recordWrongGuess();
+    }
   }
 
-  function updateGuessText(changeEvent) {
-    setGuessText(changeEvent.target.value);
+  // Enter / the Guess button checks the guess; once the answer is shown it moves to the next pokemon
+  function handleGuessFormSubmit(submitEvent) {
+    submitEvent.preventDefault();
+
+    if (isAnswerRevealed) {
+      clearRoundAndLoadNextPokemon();
+    } else {
+      checkPlayerGuess();
+    }
   }
 
-  const guessWord = guessesLeft === 1 ? "guess" : "guesses";
+  function skipPokemonAndRevealAnswer() {
+    setRoundStatus(ROUND_STATUS.SKIPPED);
+  }
 
-  let feedbackMessage = "";
-  if (guessResult === null && currentPokemon) {
-    feedbackMessage = `${guessesLeft} ${guessWord} left`;
-  } else if (guessResult === "correct") {
-    feedbackMessage = `Correct! It's ${formatPokemonName(currentPokemon.name)}!`;
-  } else if (guessResult === "wrong") {
-    feedbackMessage = `Not quite... ${guessesLeft} ${guessWord} left!`;
-  } else if (guessResult === "outOfGuesses") {
-    feedbackMessage = `Out of guesses! It was ${formatPokemonName(currentPokemon.name)}!`;
-  } else if (guessResult === "skipped") {
-    feedbackMessage = `It was ${formatPokemonName(currentPokemon.name)}!`;
+  function updateGuessInputText(changeEvent) {
+    setGuessInputText(changeEvent.target.value);
+  }
+
+  // The line of text under the textbox, based on where the round is
+  function getFeedbackMessage() {
+    if (!currentPokemon) {
+      return "";
+    }
+
+    const guessOrGuessesWord = remainingGuessCount === 1 ? "guess" : "guesses";
+    const revealedPokemonName = formatPokemonName(currentPokemon.name);
+
+    if (roundStatus === ROUND_STATUS.GUESSING) {
+      return `${remainingGuessCount} ${guessOrGuessesWord} left`;
+    } else if (roundStatus === ROUND_STATUS.WRONG_GUESS) {
+      return `Not quite... ${remainingGuessCount} ${guessOrGuessesWord} left!`;
+    } else if (roundStatus === ROUND_STATUS.CORRECT_GUESS) {
+      return `Correct! It's ${revealedPokemonName}!`;
+    } else if (roundStatus === ROUND_STATUS.OUT_OF_GUESSES) {
+      return `Out of guesses! It was ${revealedPokemonName}!`;
+    } else {
+      return `It was ${revealedPokemonName}!`;
+    }
   }
 
   return (
@@ -119,12 +150,12 @@ function Guessing({onCorrectGuess}) {
       <h1 className='guessingTitle'>Who's That Pokemon?</h1>
 
       <div className='silhouetteBox'>
-        {isLoading && <p className='silhouetteStatus'>Loading...</p>}
+        {isLoadingPokemon && <p className='silhouetteStatus'>Loading...</p>}
 
-        {loadError && (
+        {pokemonLoadErrorMessage && (
           <div className='silhouetteStatus'>
-            <p>{loadError}</p>
-            <button className='guessButton' onClick={startNextRound}>
+            <p>{pokemonLoadErrorMessage}</p>
+            <button className='guessButton' onClick={clearRoundAndLoadNextPokemon}>
               Retry
             </button>
           </div>
@@ -132,24 +163,24 @@ function Guessing({onCorrectGuess}) {
 
         {currentPokemon && (
           <img
-            className={`pokemonImage ${isRevealed ? "pokemonRevealed" : "pokemonSilhouette"}`}
+            className={`pokemonImage ${isAnswerRevealed ? "pokemonRevealed" : "pokemonSilhouette"}`}
             src={currentPokemon.imageUrl}
-            alt={isRevealed ? formatPokemonName(currentPokemon.name) : "Pokemon silhouette"}
+            alt={isAnswerRevealed ? formatPokemonName(currentPokemon.name) : "Pokemon silhouette"}
             draggable={false}
           />
         )}
       </div>
 
-      <form className='guessForm' onSubmit={submitGuess}>
+      <form className='guessForm' onSubmit={handleGuessFormSubmit}>
         <input
           ref={guessInputRef}
           className='guessInput'
           type='text'
-          value={guessText}
-          onChange={updateGuessText}
+          value={guessInputText}
+          onChange={updateGuessInputText}
           placeholder='Enter your guess...'
-          disabled={isLoading || loadError !== null}
-          readOnly={isRevealed}
+          disabled={areGuessControlsDisabled}
+          readOnly={isAnswerRevealed}
           autoComplete='off'
           spellCheck={false}
         />
@@ -157,25 +188,25 @@ function Guessing({onCorrectGuess}) {
         <button
           className='guessButton'
           type='submit'
-          disabled={isLoading || loadError !== null}
+          disabled={areGuessControlsDisabled}
         >
-          {isRevealed ? "Next" : "Guess"}
+          {isAnswerRevealed ? "Next" : "Guess"}
         </button>
 
-        {!isRevealed && (
+        {!isAnswerRevealed && (
           <button
             className='guessButton skipButton'
             type='button'
-            onClick={skipPokemon}
-            disabled={isLoading || loadError !== null}
+            onClick={skipPokemonAndRevealAnswer}
+            disabled={areGuessControlsDisabled}
           >
             Skip
           </button>
         )}
       </form>
 
-      <p className={`guessFeedback ${guessResult ? `feedback-${guessResult}` : ""}`}>
-        {feedbackMessage}
+      <p className={`guessFeedback feedback-${roundStatus}`}>
+        {getFeedbackMessage()}
       </p>
     </div>
   );

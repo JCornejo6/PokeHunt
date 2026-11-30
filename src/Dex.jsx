@@ -1,6 +1,19 @@
-import { formatPokemonName } from './pokeApi.js';
+import { useState } from 'react';
+import { formatPokemonName, TOTAL_CATCHABLE_POKEMON } from './pokeApi.js';
+import PokedexEntryPopup from './PokedexEntryPopup.jsx';
 
 function Pokedex({ caughtPokemon, onClose }) {
+  // The caught pokemon whose details popup is open, or null when no popup is open
+  const [selectedPokemon, setSelectedPokemon] = useState(null);
+
+  function openEntryPopup(pokemon) {
+    setSelectedPokemon(pokemon);
+  }
+
+  function closeEntryPopup() {
+    setSelectedPokemon(null);
+  }
+
   return (
     <section className="pokedex" aria-label="Pokédex">
       <header className="pokedexHeader">
@@ -26,7 +39,7 @@ function Pokedex({ caughtPokemon, onClose }) {
         <div className = "pokedexScreen">
         <div className = "pokedexScreenTop">
           <h2>Pokedex</h2>
-          <p>Caught: {caughtPokemon.length}</p>
+          <p>Caught: {caughtPokemon.length} / {TOTAL_CATCHABLE_POKEMON}</p>
           </div>
 
           {caughtPokemon.length === 0? (
@@ -35,7 +48,15 @@ function Pokedex({ caughtPokemon, onClose }) {
           ) : (
             <div className = "pokemonGrid">
               {caughtPokemon.map((pokemon) => (
-                <article className = "pokedexEntry" key = {pokemon.id}>
+                <article
+                  className = "pokedexEntry"
+                  key = {pokemon.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Show details for ${formatPokemonName(pokemon.name)}`}
+                  onClick={() => openEntryPopup(pokemon)}
+                  onKeyDown={(keyboardEvent) => openEntryPopupFromKeyboard(keyboardEvent, pokemon)}
+                >
                   <img
                   src = {pokemon.imageUrl}
                   alt = {formatPokemonName(pokemon.name)}
@@ -53,6 +74,14 @@ function Pokedex({ caughtPokemon, onClose }) {
           )}
           </div>
           </div>
+
+          {selectedPokemon && (
+            <PokedexEntryPopup
+              key={selectedPokemon.id}
+              pokemon={selectedPokemon}
+              onClose={closeEntryPopup}
+            />
+          )}
           </section>
   );
 }

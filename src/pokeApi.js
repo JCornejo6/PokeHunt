@@ -14,6 +14,10 @@ const POKEMON_IDS_WITHOUT_SPRITES = new Set([
   10301  // zygarde-mega
 ]);
 
+// How many pokemon can be caught: the 1,351 on PokeAPI minus the ones with no sprite (1,342)
+const POKEMON_COUNT_ON_POKEAPI = 1351;
+export const TOTAL_CATCHABLE_POKEMON = POKEMON_COUNT_ON_POKEAPI - POKEMON_IDS_WITHOUT_SPRITES.size;
+
 let cachedPokemonCount = null;
 
 // PokeAPI ids are not continuous (1-1025, then alternate forms start at 10001),
@@ -71,6 +75,35 @@ async function fetchPokemonDetails(pokemonUrl, abortSignal) {
     speciesName: pokemonData.species.name,
     imageUrl: pickSpriteUrl(pokemonData)
   };
+}
+
+// Popup details already fetched this session, by pokemon id, so reopening an entry is instant
+const popupDetailsCacheById = new Map();
+
+export async function fetchPokemonPopupDetails(pokemonId, abortSignal) {
+  if (popupDetailsCacheById.has(pokemonId)) {
+    return popupDetailsCacheById.get(pokemonId);
+  }
+
+  const pokemonResponse = await fetch(`${POKEAPI_BASE_URL}/pokemon/${pokemonId}`, { signal: abortSignal });
+  if (!pokemonResponse.ok) {
+    throw new Error(`PokeAPI returned ${pokemonResponse.status}`);
+  }
+
+  const pokemonData = await pokemonResponse.json();
+  const sortedTypeEntries = [...pokemonData.types].sort(function compareTypeSlots(firstType, secondType) {
+    return firstType.slot - secondType.slot;
+  });
+  const popupDetails = {
+    typeNames: sortedTypeEntries.map(function getTypeName(typeEntry) {
+      return typeEntry.type.name;
+    }),
+    heightInMeters: pokemonData.height / 10,
+    weightInKilograms: pokemonData.weight / 10
+  };
+
+  popupDetailsCacheById.set(pokemonId, popupDetails);
+  return popupDetails;
 }
 
 // Returns: id, name, speciesName, imageUrl for a random pokemon.

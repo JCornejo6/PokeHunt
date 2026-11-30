@@ -3,15 +3,21 @@ import './App.css';
 import Guessing from './Guessing.jsx';
 import Pokedex from "./Dex.jsx"
 
+// How long the fade to black lasts when switching screens
+const FADE_TRANSITION_MS = 1000;
+
+// Where the save is kept in the browser's localStorage
+const SAVE_DATA_STORAGE_KEY = "pokeHuntSave";
+
 function App() {
-  const [gameStarted, setGameStarted] = useState(false);
-  const [transitioning, setTransitioning] = useState(false);
+  const [isGameScreenShown, setIsGameScreenShown] = useState(false);
+  const [isFadeTransitionActive, setIsFadeTransitionActive] = useState(false);
   const [saveMessage,setSaveMessage] = useState("");
 
   /* open pokedex */ 
   const [caughtPokemon, setCaughtPokemon] = useState(()=>{
     try{
-      const savedPokemon=localStorage.getItem("pokeHuntSave");
+      const savedPokemon=localStorage.getItem(SAVE_DATA_STORAGE_KEY);
       return savedPokemon ? JSON.parse(savedPokemon) : [];
     } catch{
       return [];
@@ -19,8 +25,8 @@ function App() {
   });
   const [pokedexOpen, setPokedexOpen] = useState(false);
 
-  {/*controls wheihter Start menu is open */}
-  const [menuOpen, setMenuOpen] = useState(false);
+  // Whether the START menu is open
+  const [isStartMenuOpen, setIsStartMenuOpen] = useState(false);
 
   function addCaughtPokemon(pokemon) {
     setCaughtPokemon((previous) => {
@@ -34,12 +40,12 @@ function App() {
 //save game
   function saveGame(){
     try{
-      localStorage.setItem("pokeHuntSave", JSON.stringify(caughtPokemon));
+      localStorage.setItem(SAVE_DATA_STORAGE_KEY, JSON.stringify(caughtPokemon));
       setSaveMessage ("Game Saved!")
 
       setTimeout(() => {
         setSaveMessage("");
-      }, 200);
+      }, 1000);
     } catch {
       setSaveMessage("Could not save game.");
     }
@@ -49,43 +55,45 @@ function App() {
 
   function checkOpenPokedex() {
     setPokedexOpen(true);
-    setMenuOpen(false);
+    setIsStartMenuOpen(false);
   }
 
-  function startGame() {
-    setTransitioning(true);
+  // Fade to black, swap to the game screen while it's black, then fade back in
+  function fadeToGameScreen() {
+    setIsFadeTransitionActive(true);
 
-    setTimeout(() => {
-      setGameStarted(true);
-      setTransitioning(false);
-    }, 1000);
+    setTimeout(function showGameScreenAndFadeIn() {
+      setIsGameScreenShown(true);
+      setIsFadeTransitionActive(false);
+    }, FADE_TRANSITION_MS);
   }
 
-  {/*Open/Close start menu*/}
-  function toggleMenu() {
-    setMenuOpen(!menuOpen);
+  function toggleStartMenu() {
+    setIsStartMenuOpen(function getFlippedMenuState(wasStartMenuOpen) {
+      return !wasStartMenuOpen;
+    });
   }
 
-  {/*Return to title screen*/}
-  function returnToStart() {
-    setTransitioning(true);
+  // Fade to black, close the menu and pokedex, show the title screen, then fade back in
+  function fadeToTitleScreen() {
+    setIsFadeTransitionActive(true);
 
-    setTimeout(() => {
-      setGameStarted(false);
-      setMenuOpen(false);
-      setTransitioning(false);
+    setTimeout(function showTitleScreenAndFadeIn() {
+      setIsGameScreenShown(false);
+      setIsStartMenuOpen(false);
+      setIsFadeTransitionActive(false);
       setPokedexOpen(false);
-    }, 1000);
+    }, FADE_TRANSITION_MS);
   }
 
   return (
     <div className="app">
       {/* Title SCREEN */}
-      {!gameStarted && (
+      {!isGameScreenShown && (
         <div className="startScreen">
           <h1 className="gameTitle">PokeHunt</h1>
 
-          <button className="startButton" onClick={startGame}>
+          <button className="startButton" onClick={fadeToGameScreen}>
             <span className="arrow">▶</span>
             Start
           </button>
@@ -93,7 +101,7 @@ function App() {
       )}
 
       {/*Game Screen*/}
-      {gameStarted && (
+      {isGameScreenShown && (
         <div className="gameScreen">
           {/*Whos that poke? guessing game*/}
           <Guessing onCorrectGuess={addCaughtPokemon} />
@@ -106,13 +114,13 @@ function App() {
           {/*Start */}
           <button
             className="gameControl gameStartButton"
-            onClick={toggleMenu}
+            onClick={toggleStartMenu}
           >
             START
           </button>
 
           {/*Start Menu*/}
-          {menuOpen && (
+          {isStartMenuOpen && (
             <div className="pokemonMenu">
               <button onClick={checkOpenPokedex}>
                 POKEDEX
@@ -124,7 +132,7 @@ function App() {
 
               <button
                 className="returnButton"
-                onClick={returnToStart}
+                onClick={fadeToTitleScreen}
               >
                 Return to Title Screen
               </button>
@@ -149,7 +157,7 @@ function App() {
       {/* TRANSITION */}
       <div
         className={`transition ${
-          transitioning ? 'transitionActive' : ''
+          isFadeTransitionActive ? 'transitionActive' : ''
         }`}
       />
     </div>
