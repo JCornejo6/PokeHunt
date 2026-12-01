@@ -6,10 +6,11 @@ function Pokedex({ caughtPokemon, onClose }) {
   // The caught pokemon whose details popup is open, or null when no popup is open
   const [selectedPokemon, setSelectedPokemon] = useState(null);
 
+ //pop up for pokemon info
   function openEntryPopup(pokemon) {
     setSelectedPokemon(pokemon);
   }
-
+//close pop up 
   function closeEntryPopup() {
     setSelectedPokemon(null);
   }
@@ -74,7 +75,8 @@ function Pokedex({ caughtPokemon, onClose }) {
           )}
           </div>
           </div>
-
+      
+      {/*Show pop up when pokemon selected */}
           {selectedPokemon && (
             <PokedexEntryPopup
               key={selectedPokemon.id}

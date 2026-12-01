@@ -45,7 +45,6 @@ function App() {
   const [isStartMenuOpen, setIsStartMenuOpen] = useState(false);
   const [pokedexOpen, setPokedexOpen] = useState(false);
   const [currentSongIndex, setCurrentSongIndex] = useState(0);
-
   const [isMuted, setIsMuted] = useState(() => {
     try {
       return localStorage.getItem(MUTE_SETTING_STORAGE_KEY) === "true";
@@ -69,7 +68,7 @@ function App() {
   useEffect(() => {
     if (!isMuted && musicRef.current) {
       musicRef.current.play().catch(() => {
-        // The browser may block audio until the user interacts with the page
+        // browser blocks audio until the user interacts with browser
       });
     }
   }, [isGameScreenShown, currentSongIndex, isMuted]);
@@ -132,7 +131,7 @@ function App() {
           String(newMutedSetting)
         );
       } catch {
-        // Mute still works until the page is closed if there is no storage
+        // Mute should still works until the page is closed 
       }
 
       return newMutedSetting;
@@ -177,8 +176,7 @@ function App() {
   function fadeToGameScreen() {
     playStartButtonSound();
 
-    // Start the title audio from clicking Start button , 
-    // browsers may block audio until page is interacted with
+    // Start the title audio from clicking Start button. browsers might block audio until page is interacted with
     if (!isMuted && musicRef.current) {
       musicRef.current.play().catch(() => {});
     }
@@ -210,6 +208,7 @@ function App() {
 
   return (
     <div className="app">
+
       {/* Title song/game songs */}
       <audio
         ref={musicRef}
@@ -234,7 +233,7 @@ function App() {
       {/* Game Screen */}
       {isGameScreenShown && (
         <div className="gameScreen">
-          {/* Who's that Pokémon? guessing game */}
+          {/* guessing game */}
           <Guessing onCorrectGuess={addCaughtPokemon} />
 
           {/* Select */}

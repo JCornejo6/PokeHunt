@@ -112,7 +112,7 @@ button{
   position: absolute;
   background: transparent;
   border: none;
-  color: white;
+  color:  white;
   font-size: 32px;
   cursor:pointer;
 
@@ -186,7 +186,7 @@ transform: scale(1.1);
 
 /*Highlights menu choice*/
 .pokemonMenu button:hover{
-  background-color: white;
+  background-color: rgb(252, 252, 252);
   padding-left: 30px;
   
 }
